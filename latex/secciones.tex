@@ -1,0 +1,141 @@
+%=============================================================================
+%  Home Credit Default Risk — EDA (2 pp) y modelo de regresion logistica (1 p)
+%  Pensado para la plantilla Springer Nature (sn-jnl). Copie este contenido
+%  dentro de su documento, o compile este archivo tal cual.
+%
+%  Figuras necesarias en ./figuras/ :
+%     modelo_entidad_relacion.png   eda_edad_target.png
+%     eda_mora_fuentes.png          eda_ext_source.png
+%=============================================================================
+\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}
+
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsthm}
+\usepackage{mathrsfs}
+\usepackage[title]{appendix}
+\usepackage{xcolor}
+\usepackage{textcomp}
+\usepackage{manyfoot}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+\usepackage{listings}
+
+\graphicspath{{figuras/}}
+\raggedbottom
+
+\begin{document}
+
+\title[EDA y Regresión Logística para Riesgo Crediticio]{Análisis Exploratorio y Regresión Logística Regularizada para la Predicción de Incumplimiento Crediticio sobre Home Credit Default Risk}
+
+\author*[1]{\fnm{Jacobo} \sur{Londoño}}\email{jacobolondono015@gmail.com}
+
+\affil*[1]{\orgdiv{Departamento de Matemáticas, Física y Ciencia de Datos}, \orgname{Universidad del Norte}, \orgaddress{\city{Barranquilla}, \country{Colombia}}}
+
+\abstract{Se aborda la predicción de incumplimiento de pago sobre el conjunto público Home Credit Default Risk, compuesto por siete tablas relacionales y 307{,}511 solicitudes de crédito con una tasa de mora de 8.07\%. El análisis exploratorio caracteriza el desbalance de clases, la ausencia estructural de datos y la capacidad discriminante individual de las variables, y muestra que ningún predictor supera $|r| = 0.16$ frente a la variable objetivo. A partir de las seis tablas de historial se construyen 784 variables agregadas por solicitante mediante una función de resumen única, de las cuales 567 alcanzan cobertura superior al 85\%. Como modelo se emplea una regresión logística con penalización $L^2$ y ponderación de clases, encapsulada en un \textit{pipeline} que aprende imputación, codificación indicadora y estandarización dentro de cada partición, evaluada por validación cruzada estratificada de cinco particiones sobre un esquema de tres conjuntos disjuntos.}
+
+\keywords{Riesgo crediticio, Regresión logística, Análisis exploratorio de datos, Clases desbalanceadas, AUC-ROC}
+
+\maketitle
+
+%=============================================================================
+\section{Descripción del problema y del conjunto de datos}\label{subsec:datos}
+%=============================================================================
+
+\textbf{Descripción general.} Se utilizó el conjunto público \textit{Home Credit Default Risk}, publicado por Home Credit Group en Kaggle. La tabla principal, \texttt{application\_train.csv}, contiene 307{,}511 solicitudes descritas por 122 variables, con \texttt{SK\_ID\_CURR} como identificador único y sin filas duplicadas. La variable objetivo, \texttt{TARGET}, es binaria e indica si el solicitante presentó dificultades de pago. Su distribución es marcadamente desbalanceada: 282{,}686 casos negativos frente a 24{,}825 positivos, es decir 8.07\% de mora y una razón de clases de 11.4 a 1. El conjunto se completa con seis tablas de historial enlazadas por dos llaves foráneas, cuya estructura se resume en la Figura~\ref{fig:der} y cuyas magnitudes aparecen en la Tabla~\ref{tab:tablas}.
+
+\textbf{ETL.} \textit{Extract:} los siete archivos \texttt{.csv} se descargaron del repositorio oficial de la competencia y se localizan en tiempo de ejecución mediante una función de resolución de rutas, sin rutas fijas de ninguna máquina. Cada tabla se memoriza en formato \texttt{parquet} tras la primera lectura para acelerar las siguientes. \textit{Transform:} no se detectaron duplicados ni identificadores repetidos, por lo que no hubo eliminación de registros. Se corrigió el valor centinela $365{,}243$ de \texttt{DAYS\_EMPLOYED}, equivalente a mil años en el futuro, presente en 55{,}374 registros (18.01\%); antes de anularlo se preservó su información en un indicador binario, decisión justificada más adelante. Los valores faltantes recibieron tratamiento diferenciado según su naturaleza: las variables cualitativas se imputaron con la categoría \textit{Desconocido}; los conteos del buró de crédito y del entorno social, cuya ausencia significa cero eventos, se imputaron con cero; y el resto de las cuantitativas con la mediana. Las tres variables cualitativas binarias se codificaron por etiqueta y las trece restantes mediante variables indicadoras, lo que expandió la matriz de 129 a 256 columnas. \textit{Load:} el conjunto final quedó como un \texttt{DataFrame} de 307{,}511 filas, particionado en tres conjuntos disjuntos y estratificados por \texttt{TARGET} --- entrenamiento (64\%), validación (16\%) y prueba (20\%) --- con semilla fija \texttt{seed=42} para garantizar reproducibilidad.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{modelo_entidad_relacion.png}
+\caption{Modelo entidad-relación del conjunto. La tabla principal se enlaza con \texttt{bureau} y \texttt{previous\_application} mediante \texttt{SK\_ID\_CURR}; el segundo nivel se alcanza por \texttt{SK\_ID\_BUREAU} y \texttt{SK\_ID\_PREV}.}
+\label{fig:der}
+\end{figure}
+
+\begin{table}[t]
+\caption{Magnitud y cobertura de las tablas de historial. La cobertura indica el porcentaje de los 307{,}511 solicitantes que aparece al menos una vez en la tabla.}\label{tab:tablas}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Tabla & Filas & Columnas & Cobertura (\%) & Nulos (\%) \\
+\midrule
+\texttt{application\_train}    &    307{,}511 & 122 & 100.0 & --- \\
+\texttt{bureau}                &  1{,}716{,}428 &  17 &  85.7 & 13.5 \\
+\texttt{bureau\_balance}       & 27{,}299{,}925 &   3 &  45.1 &  0.0 \\
+\texttt{previous\_application} &  1{,}670{,}214 &  37 &  94.6 & 18.0 \\
+\texttt{POS\_CASH\_balance}    & 10{,}001{,}358 &   8 &  94.1 &  0.1 \\
+\texttt{installments\_payments}& 13{,}605{,}401 &   8 &  94.8 &  0.0 \\
+\texttt{credit\_card\_balance} &  3{,}840{,}312 &  23 &  28.3 &  9.6 \\
+\botrule
+\end{tabular}
+\end{table}
+
+\textbf{EDA exhaustivo.} El análisis univariado de la variable objetivo confirma el desbalance descrito: predecir siempre la clase mayoritaria acertaría el 91.93\% de las veces sin detectar un solo incumplimiento, razón por la cual la exactitud se descartó como métrica y se adoptó AUC-ROC, complementada con AUC-PR.
+
+Las variables monetarias presentan asimetría severa. \texttt{AMT\_INCOME\_TOTAL} tiene mediana de 147{,}150 pero máximo de 117 millones, con coeficiente de asimetría de 391.6, mientras \texttt{AMT\_CREDIT} (mediana 513{,}531, asimetría 1.23) se comporta de forma mucho más regular. Los tres puntajes externos \texttt{EXT\_SOURCE} están normalizados en $[0,1]$ con medias cercanas a 0.51. La edad, derivada de \texttt{DAYS\_BIRTH}, va de 20.5 a 69.1 años con media de 43.9; la antigüedad laboral tiene media de 6.5 años una vez excluido el centinela.
+
+La ausencia de datos es masiva y no aleatoria. Cuarenta y nueve variables superan el 50\% de faltantes, encabezadas por el bloque de características de vivienda (\texttt{COMMONAREA\_*}, 69.87\%), \texttt{OWN\_CAR\_AGE} (65.99\%) y \texttt{EXT\_SOURCE\_1} (56.38\%). Una prueba $\chi^2$ de independencia entre el patrón de ausencia y \texttt{TARGET} mostró que la ausencia es informativa en buena parte de los casos: quienes no reportan datos del entorno social incumplen en 3.53\% frente a 8.09\% del resto, y quienes no registran consultas al buró incumplen en 10.34\% frente a 7.72\%. La ausencia de \texttt{OWN\_CAR\_AGE} resultó ser estructural: coincide exactamente con \texttt{FLAG\_OWN\_CAR = N}.
+
+El análisis bivariado revela que ninguna variable individual es un predictor fuerte. La correlación de Pearson más alta en valor absoluto es la de \texttt{EXT\_SOURCE\_2} ($-0.160$), seguida de \texttt{EXT\_SOURCE\_3} ($-0.156$) y \texttt{DAYS\_BIRTH} ($+0.078$); solo 14 de 255 variables superan $|r| = 0.05$. La relación entre edad e incumplimiento es monótona y sostenida: la mora desciende de 12.30\% en el grupo de 20 a 25 años hasta 3.73\% en el de 65 a 70 (Figura~\ref{fig:edad}). El término polinomial \texttt{EXT\_SOURCE\_2}~$\times$~\texttt{EXT\_SOURCE\_3} alcanza $-0.194$, superando a la mejor variable individual y evidenciando la existencia de interacciones que un modelo lineal no descubre por sí mismo.
+
+De las seis tablas de historial se derivaron 784 variables agregadas por solicitante mediante una función única que resume las cuantitativas con promedio, máximo, mínimo y suma, y las cualitativas con proporción y conteo por categoría. De ellas, 567 alcanzan cobertura superior al 85\%. La mejor variable nueva, \texttt{BURO\_DAYS\_CREDIT\_MEAN}, obtiene $r = 0.090$ y AUC univariado de 0.603, pero correlaciona $-0.402$ con \texttt{EXT\_SOURCE\_3}: buena parte de la señal que aporta ya estaba contenida en los puntajes externos.
+
+El hallazgo más relevante del EDA es que la ausencia de historial informa en dos direcciones opuestas según su origen (Figura~\ref{fig:fuentes}). Cuando falta el registro \textbf{externo}, el riesgo sube: los 44{,}020 solicitantes sin ningún crédito en la central de riesgo incumplen en 10.12\% frente a 7.73\% de los 263{,}491 que sí figuran, un riesgo 1.31 veces mayor. Cuando falta el historial \textbf{interno}, el riesgo baja: quienes nunca solicitaron antes incumplen en 5.96\% frente a 8.19\% de los recurrentes, patrón que se repite en pagos de cuotas y en saldos mensuales. Además, la mora según el número de fuentes disponibles no es monótona: alcanza su máximo de 10.34\% en los clientes con tres fuentes y desciende a ambos lados.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{eda_edad_target.png}
+\caption{Distribución de la edad según \texttt{TARGET} (izquierda) y tasa de incumplimiento por grupo etario (derecha). La relación es monótona decreciente y sostenida en todo el rango.}
+\label{fig:edad}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{eda_mora_fuentes.png}
+\caption{Tasa de mora con y sin historial por fuente (izquierda) y según el número de fuentes disponibles (derecha). La ausencia de historial externo eleva el riesgo, mientras la de historial interno lo reduce.}
+\label{fig:fuentes}
+\end{figure}
+
+\textbf{Conclusiones del EDA y decisiones de preprocesamiento.} Cuatro decisiones de la etapa \textit{Transform} se tomaron como consecuencia directa de lo observado. Primero, el desbalance de 11.4 a 1 llevó a descartar la exactitud como métrica y a incorporar \texttt{class\_weight='balanced'} en el modelo. Segundo, dado que la ausencia resultó informativa, se construyeron indicadores binarios de ausencia antes de imputar, en lugar de imputar directamente. Tercero, y por la misma razón, se rechazó un único indicador genérico de ``sin historial'': agrupar las ausencias externas e internas bajo un mismo tratamiento cancelaría dos señales de signo contrario y magnitud comparable. Cuarto, el centinela de \texttt{DAYS\_EMPLOYED} se convirtió en indicador antes de anular el valor, porque ese subgrupo presenta 5.40\% de mora frente a 8.66\% en el resto y la señal se perdería de otro modo. Por último, y de forma deliberada, la codificación indicadora \textbf{no} se realizó en esta etapa sino dentro del \textit{pipeline}: el conjunto de categorías resultante se aprende de los datos y, aplicado antes de particionar, se derivaría también de las filas reservadas para evaluar.
+
+%=============================================================================
+\section{Modelo: regresión logística regularizada}\label{subsec:logistica}
+%=============================================================================
+
+\textbf{Formulación.} Dado un conjunto $\{(x_i, y_i)\}_{i=1}^{n}$ con $y_i \in \{0, 1\}$, la regresión logística modela la probabilidad condicional de la clase positiva mediante la función logística aplicada a un predictor lineal,
+\begin{equation}
+P(y_i = 1 \mid x_i) = \sigma(w^\top x_i + b) = \frac{1}{1 + \exp\!\left(-(w^\top x_i + b)\right)},
+\label{eq:logistica}
+\end{equation}
+\noindent de modo que el logaritmo de la razón de probabilidades es lineal en las variables. Los parámetros se estiman minimizando la log-verosimilitud negativa con penalización $L^2$ y pesos por clase,
+\begin{equation}
+\min_{w,\,b} \; \frac{1}{2}\lVert w \rVert_2^2 + C \sum_{i=1}^{n} \omega_{y_i} \left[ -y_i \log \sigma(z_i) - (1-y_i)\log\left(1 - \sigma(z_i)\right) \right],
+\label{eq:objetivo}
+\end{equation}
+\noindent con $z_i = w^\top x_i + b$. El parámetro $C > 0$ es el inverso de la fuerza de regularización y $\omega_{y}$ el peso de la clase $y$, fijado como $n / (2 n_y)$ para compensar el desbalance de 11.4 a 1 documentado en el EDA. La elección de este modelo responde a que conserva la forma lineal y con ella la interpretabilidad de los coeficientes, lo que permite contrastar el peso que el ajuste asigna a cada variable con lo observado en el análisis exploratorio.
+
+\textbf{Preparación dentro del \textit{pipeline}.} Toda transformación que se aprende de los datos vive dentro del \textit{pipeline} y se reajusta en cada partición, de modo que ninguna estadística se estima sobre filas reservadas para evaluar. La rama cuantitativa aplica imputación por mediana y estandarización. La rama cualitativa imputa con la categoría \textit{Desconocido}, codifica mediante \texttt{OneHotEncoder} con \texttt{min\_frequency=20} --- que agrupa las categorías raras en un único nivel en lugar de generar columnas casi vacías --- y \texttt{handle\_unknown='infrequent\_if\_exist'}, que absorbe en ese nivel cualquier categoría vista solo en prueba, y estandariza después para que la penalización $L^2$ trate por igual a indicadoras y continuas.
+
+\textbf{Protocolo de evaluación.} Se emplearon tres conjuntos disjuntos y no dos: validación decide modelo, hiperparámetro y umbral, mientras prueba no se toca hasta el informe final. Cada configuración se evalúa mediante validación cruzada estratificada de cinco particiones sobre el conjunto de entrenamiento, ajustando el \textit{pipeline} completo dentro de cada pliegue. El hiperparámetro $C$ se recorre por rejilla sobre $\{10^{-3}, 10^{-2}, 10^{-1}, 1, 10, 10^{2}\}$ con solucionador \texttt{lbfgs}. El umbral de decisión se trata como un hiperparámetro más y se elige sobre validación mediante el índice de Youden, comparándolo con el corte por defecto de $0.50$, con el de máximo $F_1$ y con un criterio de costo asimétrico que penaliza diez veces más un incumplimiento no detectado que el rechazo de un cliente solvente. Como líneas base se emplean tres clasificadores ingenuos (\texttt{most\_frequent}, \texttt{stratified} y \texttt{uniform}), cuyo AUC-ROC de referencia es 0.500. Las métricas principales son AUC-ROC y AUC-PR, complementadas con la matriz de confusión y el puntaje de Brier, este último para verificar el efecto descalibrador de la ponderación de clases.
+
+\textbf{Resultados.} La Tabla~\ref{tab:resultados} recoge el desempeño sobre el conjunto de prueba.
+
+\begin{table}[h]
+\caption{Desempeño de la regresión logística sobre el conjunto de prueba (61{,}503 solicitudes), con el umbral elegido sobre validación. Las líneas base ingenuas se incluyen como referencia.}\label{tab:resultados}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Modelo & AUC-ROC & AUC-PR & Precisión & Recall & $F_1$ \\
+\midrule
+Línea base (\texttt{most\_frequent}) & 0.5000 & 0.0807 & 0.0000 & 0.0000 & 0.0000 \\
+Logística $C=1$, sin ponderar        & \textit{[--]} & \textit{[--]} & \textit{[--]} & \textit{[--]} & \textit{[--]} \\
+Logística $C=1$, \texttt{balanced}   & \textit{[--]} & \textit{[--]} & \textit{[--]} & \textit{[--]} & \textit{[--]} \\
+\textbf{Logística, $C$ de la rejilla} & \textit{[--]} & \textit{[--]} & \textit{[--]} & \textit{[--]} & \textit{[--]} \\
+\botrule
+\end{tabular}
+\footnotetext{Las celdas marcadas con \textit{[--]} deben completarse con la salida de la sección 12 del \textit{notebook}. La tasa base de positivos en prueba, 0.0807, es el AUC-PR que obtiene cualquier modelo sin información.}
+\end{table}
+
+\end{document}
