@@ -9772,7 +9772,8 @@ codificación por etiqueta cuando la variable posee dos niveles y codificación 
 <div class="jp-InputPrompt jp-InputArea-prompt">In [11]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.preprocessing</span><span class="w"> </span><span class="kn">import</span> <span class="n">LabelEncoder</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">gc</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.preprocessing</span><span class="w"> </span><span class="kn">import</span> <span class="n">LabelEncoder</span>
 
 <span class="n">df_cod</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
 <span class="c1"># select_dtypes('object') esta deprecado: hoy arrastra las columnas de dtype `str`</span>
@@ -9783,7 +9784,11 @@ codificación por etiqueta cuando la variable posee dos niveles y codificación 
 <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">binarias</span><span class="p">:</span>
     <span class="n">df_cod</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="o">=</span> <span class="n">LabelEncoder</span><span class="p">()</span><span class="o">.</span><span class="n">fit_transform</span><span class="p">(</span><span class="n">df_cod</span><span class="p">[</span><span class="n">c</span><span class="p">])</span>
 
-<span class="n">df_cod</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">get_dummies</span><span class="p">(</span><span class="n">df_cod</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)</span>
+<span class="c1"># dtype='int8' y no int: las indicadoras solo guardan 0 o 1, y en int64 gastan</span>
+<span class="c1"># ocho bytes por celda. Sobre 307,511 filas son 176 MB contra 22 MB, y era la</span>
+<span class="c1"># asignacion que abortaba la celda con MemoryError.</span>
+<span class="n">df_cod</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">get_dummies</span><span class="p">(</span><span class="n">df_cod</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s1">'int8'</span><span class="p">)</span>
+<span class="n">gc</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
 
 <span class="nb">print</span><span class="p">(</span><span class="s1">'Por etiqueta   :'</span><span class="p">,</span> <span class="n">binarias</span><span class="p">)</span>
 <span class="c1"># se contaba con `obj`, definido en otra celda: la celda no se sostenia sola</span>
@@ -12825,6 +12830,20 @@ contienen a los solicitantes de ambas particiones— y se reparten después.</p>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Memoria train / test     : </span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">memory_usage</span><span class="p">(</span><span class="n">deep</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">/</span><span class="mi">1024</span><span class="o">**</span><span class="mi">3</span><span class="si">:</span><span class="s1">.2f</span><span class="si">}</span><span class="s1"> GB / '</span>
       <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">test</span><span class="o">.</span><span class="n">memory_usage</span><span class="p">(</span><span class="n">deep</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">/</span><span class="mi">1024</span><span class="o">**</span><span class="mi">3</span><span class="si">:</span><span class="s1">.2f</span><span class="si">}</span><span class="s1"> GB'</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Tasa de mora global      : </span><span class="si">{</span><span class="mi">100</span><span class="o">*</span><span class="n">GLOBAL</span><span class="si">:</span><span class="s1">.2f</span><span class="si">}</span><span class="s1">%'</span><span class="p">)</span>
+
+<span class="c1"># ---- traspaso a la Fase 4 -------------------------------------------------</span>
+<span class="c1"># La Fase 4 puede correr en un kernel NUEVO. Sostener las cuatro fases en la</span>
+<span class="c1"># misma sesion exige mas memoria de la que muchas maquinas tienen libre, y el</span>
+<span class="c1"># sintoma es un MemoryError en cualquier punto posterior. Dejando `app` en</span>
+<span class="c1"># disco, la cadena se corta aqui: se reinicia el kernel y la Fase 4 lo recoge.</span>
+<span class="n">TRASPASO</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">CACHE</span><span class="p">,</span> <span class="s1">'fase3_app.parquet'</span><span class="p">)</span>
+<span class="k">try</span><span class="p">:</span>
+    <span class="n">app</span><span class="o">.</span><span class="n">to_parquet</span><span class="p">(</span><span class="n">TRASPASO</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="se">\n</span><span class="s1">Traspaso a la Fase 4 guardado en:</span><span class="se">\n</span><span class="s1">  </span><span class="si">{</span><span class="n">TRASPASO</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'Puede reiniciar el kernel antes de la Fase 4: la leera de aqui.'</span><span class="p">)</span>
+<span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="se">\n</span><span class="s1">AVISO: no se pudo guardar el traspaso (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s1">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s1">).'</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'La Fase 4 tendra que correr en este mismo kernel.'</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -14560,12 +14579,22 @@ hacer, en lugar de fallar intentando leer el disco de otra máquina.</p>
 <span class="c1"># ronda las 800 columnas y ~1 GB; copiarla aqui y mantener despues X y las tres</span>
 <span class="c1"># particiones significaba tener cuatro veces la misma matriz en memoria. La celda</span>
 <span class="c1"># siguiente libera el original en cuanto ha construido X.</span>
+<span class="c1"># Donde buscar el traspaso que dejo la Fase 3. Se resuelve antes de elegir la</span>
+<span class="c1"># fuente para que el archivo en disco tenga prioridad sobre el `df` de la Fase 1.</span>
+<span class="n">_ruta_cache</span> <span class="o">=</span> <span class="nb">globals</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'RUTA'</span><span class="p">)</span> <span class="ow">or</span> <span class="n">resolver_ruta</span><span class="p">(</span><span class="n">verboso</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">_TRASPASO</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_ruta_cache</span><span class="p">,</span> <span class="s1">'cache'</span><span class="p">,</span> <span class="s1">'fase3_app.parquet'</span><span class="p">)</span> <span class="k">if</span> <span class="n">_ruta_cache</span> <span class="k">else</span> <span class="kc">None</span>
+
 <span class="k">if</span> <span class="s1">'app'</span> <span class="ow">in</span> <span class="nb">globals</span><span class="p">():</span>                      <span class="c1"># Fase 3: application + historial</span>
     <span class="n">datos</span> <span class="o">=</span> <span class="n">app</span>
     <span class="nb">print</span><span class="p">(</span><span class="s1">'Fuente: `app` de la Fase 3 (application + historial agregado)'</span><span class="p">)</span>
+<span class="k">elif</span> <span class="n">_TRASPASO</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">_TRASPASO</span><span class="p">):</span>   <span class="c1"># Fase 3 de un kernel anterior</span>
+    <span class="n">datos</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">(</span><span class="n">_TRASPASO</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Fuente: traspaso de la Fase 3 en disco</span><span class="se">\n</span><span class="s1">  </span><span class="si">{</span><span class="n">_TRASPASO</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
 <span class="k">elif</span> <span class="s1">'df'</span> <span class="ow">in</span> <span class="nb">globals</span><span class="p">():</span>                     <span class="c1"># Fase 1: solo application</span>
     <span class="n">datos</span> <span class="o">=</span> <span class="n">df</span>
     <span class="nb">print</span><span class="p">(</span><span class="s1">'Fuente: `df` de la Fase 1 (solo application_train)'</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'AVISO: sin el historial agregado de las Fases 2 y 3, y con los nulos</span><span class="se">\n</span><span class="s1">'</span>
+          <span class="s1">'       ya imputados por la Fase 1 sobre la muestra completa.'</span><span class="p">)</span>
 <span class="k">else</span><span class="p">:</span>
     <span class="n">ruta</span> <span class="o">=</span> <span class="n">resolver_ruta</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">ruta</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -15163,9 +15192,91 @@ contra un número recordado de otra sección.</p>
 <div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># Punto central de la fase: ninguna cifra de una sola particion es evidencia. Cada</span>
-<span class="c1"># configuracion se evalua sobre los cinco pliegues estratificados de CV, ajustando</span>
-<span class="c1"># el pipeline COMPLETO dentro de cada pliegue -- imputador y escalador incluidos.</span>
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># ============================================================================</span>
+<span class="c1"># 9. Validacion cruzada: cuanto vale una sola particion</span>
+<span class="c1"># ============================================================================</span>
+<span class="c1"># Cada configuracion se evalua sobre los cinco pliegues estratificados de CV,</span>
+<span class="c1"># ajustando el pipeline COMPLETO dentro de cada pliegue -- imputador incluido.</span>
+<span class="c1">#</span>
+<span class="c1"># Tres medidas contra la falta de memoria, en orden de cuanto ahorran:</span>
+<span class="c1">#</span>
+<span class="c1">#   1. `predict_proba` por bloques. `Pipeline.predict_proba` transforma toda la</span>
+<span class="c1">#      matriz de golpe: para el pliegue de entrenamiento son 157,445 x 248 en</span>
+<span class="c1">#      float64, 298 MiB en un solo `np.concatenate`. Troceando, el pico baja a</span>
+<span class="c1">#      BLOQUE filas y solo sobrevive el vector de probabilidades, 8 bytes/fila.</span>
+<span class="c1">#   2. float32 en las DOS ramas del ColumnTransformer. Bajar solo la numerica no</span>
+<span class="c1">#      sirve: el `hstack` promueve el resultado a float64 si el OneHotEncoder</span>
+<span class="c1">#      sigue emitiendo float64. Con las dos a float32 el bloque transformado pasa</span>
+<span class="c1">#      de 298 a 149 MiB. Mueve las cifras en el quinto decimal, no antes.</span>
+<span class="c1">#   3. Los pliegues uno a uno, liberando cada uno antes de armar el siguiente.</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">gc</span><span class="o">,</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">clone</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.metrics</span><span class="w"> </span><span class="kn">import</span> <span class="n">roc_auc_score</span><span class="p">,</span> <span class="n">average_precision_score</span>
+
+<span class="n">N_CV</span>   <span class="o">=</span> <span class="mi">0</span>        <span class="c1"># 0 = todo el entrenamiento. Si aun falta memoria, pruebe 80_000.</span>
+<span class="n">BLOQUE</span> <span class="o">=</span> <span class="mi">20_000</span>   <span class="c1"># filas por bloque en predict_proba. Bajelo a 10_000 si hace falta.</span>
+
+<span class="c1"># --- 1. devolver la memoria que las fases anteriores retienen ---------------</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="s1">'all'</span><span class="p">)</span>
+<span class="k">try</span><span class="p">:</span>                                    <span class="c1"># vacia Out y _, __, ___</span>
+    <span class="n">get_ipython</span><span class="p">()</span><span class="o">.</span><span class="n">displayhook</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+<span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+    <span class="k">pass</span>
+
+<span class="n">_MUERTOS</span> <span class="o">=</span> <span class="s2">"""</span>
+<span class="s2">    df df_cod app test obj poly muestra edad antig ext desc diag tabla filas</span>
+<span class="s2">    bureau bb prev pos ins cc bur bureau_bb puente_bb PUENTE BB BURO BURO_BB</span>
+<span class="s2">    PREV POS INS CC AGREGADOS PERFILES resumen VERIF COB COB_TT FUENTES</span>
+<span class="s2">    R_NUEVAS R_APP ALTA CAND COMP RES LIFT RED pares dup Z top top40 tasa</span>
+<span class="s2">    OBJ CORR_TOT n_buro n_cli ids_bb centinela rech grupos anom</span>
+<span class="s2">"""</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+<span class="n">_liberados</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">_MUERTOS</span> <span class="k">if</span> <span class="nb">globals</span><span class="p">()</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">]</span>
+<span class="n">gc</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Liberados </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">_liberados</span><span class="p">)</span><span class="si">}</span><span class="s1"> objetos de las fases anteriores'</span><span class="p">)</span>
+
+<span class="c1"># --- 2. las particiones a float32 -------------------------------------------</span>
+<span class="c1"># Se aplica a las tres para que el resto de la fase herede el ahorro y para que</span>
+<span class="c1"># el pipeline vea el mismo dtype al ajustar y al predecir.</span>
+<span class="n">_bajadas</span> <span class="o">=</span> <span class="mi">0</span>
+<span class="k">for</span> <span class="n">_P</span> <span class="ow">in</span> <span class="p">(</span><span class="n">X_tr</span><span class="p">,</span> <span class="n">X_va</span><span class="p">,</span> <span class="n">X_te</span><span class="p">):</span>
+    <span class="n">_c64</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">_P</span><span class="o">.</span><span class="n">columns</span> <span class="k">if</span> <span class="n">_P</span><span class="p">[</span><span class="n">c</span><span class="p">]</span><span class="o">.</span><span class="n">dtype</span> <span class="o">==</span> <span class="s1">'float64'</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">_c64</span><span class="p">:</span>
+        <span class="n">_P</span><span class="p">[</span><span class="n">_c64</span><span class="p">]</span> <span class="o">=</span> <span class="n">_P</span><span class="p">[</span><span class="n">_c64</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s1">'float32'</span><span class="p">)</span>
+        <span class="n">_bajadas</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">_c64</span><span class="p">)</span>
+<span class="n">gc</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Columnas pasadas a float32: </span><span class="si">{</span><span class="n">_bajadas</span><span class="si">}</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_a_float32</span><span class="p">(</span><span class="n">est</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""OneHotEncoder a float32; si no, el hstack revierte todo a float64."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">est</span><span class="o">.</span><span class="n">set_params</span><span class="p">(</span><span class="n">preparacion__cat__indicadora__dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">):</span>
+        <span class="k">pass</span>
+    <span class="k">return</span> <span class="n">est</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_proba</span><span class="p">(</span><span class="n">est</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">bloque</span><span class="o">=</span><span class="n">BLOQUE</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""predict_proba por bloques: nunca materializa la matriz transformada entera."""</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">X</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="s1">'float64'</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">X</span><span class="p">),</span> <span class="n">bloque</span><span class="p">):</span>
+        <span class="n">out</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">i</span><span class="o">+</span><span class="n">bloque</span><span class="p">]</span> <span class="o">=</span> <span class="n">est</span><span class="o">.</span><span class="n">predict_proba</span><span class="p">(</span><span class="n">X</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">i</span><span class="o">+</span><span class="n">bloque</span><span class="p">])[:,</span> <span class="mi">1</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="c1"># --- 3. submuestra opcional, solo si se activa ------------------------------</span>
+<span class="k">if</span> <span class="n">N_CV</span> <span class="ow">and</span> <span class="n">N_CV</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">X_tr</span><span class="p">):</span>
+    <span class="n">_idx</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">train_test_split</span><span class="p">(</span><span class="n">X_tr</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">train_size</span><span class="o">=</span><span class="n">N_CV</span><span class="p">,</span>
+                               <span class="n">stratify</span><span class="o">=</span><span class="n">y_tr</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="n">SEMILLA</span><span class="p">)</span>
+    <span class="n">X_cv</span><span class="p">,</span> <span class="n">y_cv</span> <span class="o">=</span> <span class="n">X_tr</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">_idx</span><span class="p">],</span> <span class="n">y_tr</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">_idx</span><span class="p">]</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'CV sobre submuestra estratificada de </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">X_cv</span><span class="p">)</span><span class="si">:</span><span class="s1">,</span><span class="si">}</span><span class="s1"> filas '</span>
+          <span class="sa">f</span><span class="s1">'(mora </span><span class="si">{</span><span class="mi">100</span><span class="o">*</span><span class="n">y_cv</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="si">:</span><span class="s1">.2f</span><span class="si">}</span><span class="s1">%)</span><span class="se">\n</span><span class="s1">'</span><span class="p">)</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="n">X_cv</span><span class="p">,</span> <span class="n">y_cv</span> <span class="o">=</span> <span class="n">X_tr</span><span class="p">,</span> <span class="n">y_tr</span>
+
 <span class="n">CONFIGS</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s1">'logistica C=1, sin ponderar'</span>   <span class="p">:</span> <span class="n">logistica</span><span class="p">(),</span>
     <span class="s1">'logistica C=1, class_weight'</span>   <span class="p">:</span> <span class="n">logistica</span><span class="p">(</span><span class="n">class_weight</span><span class="o">=</span><span class="s1">'balanced'</span><span class="p">),</span>
@@ -15175,19 +15286,37 @@ contra un número recordado de otra sección.</p>
 <span class="n">filas</span> <span class="o">=</span> <span class="p">[]</span>
 <span class="k">for</span> <span class="n">nombre</span><span class="p">,</span> <span class="n">modelo</span> <span class="ow">in</span> <span class="n">CONFIGS</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
     <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
-    <span class="n">est</span> <span class="o">=</span> <span class="n">construir</span><span class="p">(</span><span class="n">modelo</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">modelo</span><span class="p">,</span> <span class="n">DummyClassifier</span><span class="p">)</span> <span class="k">else</span> <span class="n">modelo</span>
-    <span class="n">r</span> <span class="o">=</span> <span class="n">cross_validate</span><span class="p">(</span><span class="n">est</span><span class="p">,</span> <span class="n">X_tr</span><span class="p">,</span> <span class="n">y_tr</span><span class="p">,</span> <span class="n">cv</span><span class="o">=</span><span class="n">CV</span><span class="p">,</span> <span class="n">scoring</span><span class="o">=</span><span class="n">METRICAS</span><span class="p">,</span>
-                       <span class="n">n_jobs</span><span class="o">=</span><span class="n">NUCLEOS</span><span class="p">,</span> <span class="n">return_train_score</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">error_score</span><span class="o">=</span><span class="s1">'raise'</span><span class="p">)</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="n">construir</span><span class="p">(</span><span class="n">modelo</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">modelo</span><span class="p">,</span> <span class="n">DummyClassifier</span><span class="p">)</span> <span class="k">else</span> <span class="n">modelo</span>
+    <span class="n">roc_tr</span><span class="p">,</span> <span class="n">roc_te</span><span class="p">,</span> <span class="n">pr_te</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[]</span>
+
+    <span class="k">for</span> <span class="n">i_tr</span><span class="p">,</span> <span class="n">i_te</span> <span class="ow">in</span> <span class="n">CV</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">X_cv</span><span class="p">,</span> <span class="n">y_cv</span><span class="p">):</span>
+        <span class="n">est</span> <span class="o">=</span> <span class="n">_a_float32</span><span class="p">(</span><span class="n">clone</span><span class="p">(</span><span class="n">base</span><span class="p">))</span>
+        <span class="n">Xa</span><span class="p">,</span> <span class="n">ya</span> <span class="o">=</span> <span class="n">X_cv</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">i_tr</span><span class="p">],</span> <span class="n">y_cv</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">i_tr</span><span class="p">]</span>
+        <span class="n">Xb</span><span class="p">,</span> <span class="n">yb</span> <span class="o">=</span> <span class="n">X_cv</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">i_te</span><span class="p">],</span> <span class="n">y_cv</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">i_te</span><span class="p">]</span>
+
+        <span class="n">est</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">Xa</span><span class="p">,</span> <span class="n">ya</span><span class="p">)</span>
+        <span class="n">pa</span> <span class="o">=</span> <span class="n">_proba</span><span class="p">(</span><span class="n">est</span><span class="p">,</span> <span class="n">Xa</span><span class="p">)</span>
+        <span class="n">pb</span> <span class="o">=</span> <span class="n">_proba</span><span class="p">(</span><span class="n">est</span><span class="p">,</span> <span class="n">Xb</span><span class="p">)</span>
+
+        <span class="n">roc_tr</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">roc_auc_score</span><span class="p">(</span><span class="n">ya</span><span class="p">,</span> <span class="n">pa</span><span class="p">))</span>
+        <span class="n">roc_te</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">roc_auc_score</span><span class="p">(</span><span class="n">yb</span><span class="p">,</span> <span class="n">pb</span><span class="p">))</span>
+        <span class="n">pr_te</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">average_precision_score</span><span class="p">(</span><span class="n">yb</span><span class="p">,</span> <span class="n">pb</span><span class="p">))</span>
+
+        <span class="k">del</span> <span class="n">est</span><span class="p">,</span> <span class="n">Xa</span><span class="p">,</span> <span class="n">ya</span><span class="p">,</span> <span class="n">Xb</span><span class="p">,</span> <span class="n">yb</span><span class="p">,</span> <span class="n">pa</span><span class="p">,</span> <span class="n">pb</span>
+        <span class="n">gc</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
+
     <span class="n">filas</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s1">'Configuracion'</span><span class="p">:</span> <span class="n">nombre</span><span class="p">,</span>
-                  <span class="s1">'AUC_ROC_cv'</span><span class="p">:</span> <span class="n">r</span><span class="p">[</span><span class="s1">'test_roc_auc'</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span>
-                  <span class="s1">'sd_ROC'</span><span class="p">:</span> <span class="n">r</span><span class="p">[</span><span class="s1">'test_roc_auc'</span><span class="p">]</span><span class="o">.</span><span class="n">std</span><span class="p">(),</span>
-                  <span class="s1">'AUC_PR_cv'</span><span class="p">:</span> <span class="n">r</span><span class="p">[</span><span class="s1">'test_average_precision'</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span>
-                  <span class="s1">'sd_PR'</span><span class="p">:</span> <span class="n">r</span><span class="p">[</span><span class="s1">'test_average_precision'</span><span class="p">]</span><span class="o">.</span><span class="n">std</span><span class="p">(),</span>
-                  <span class="s1">'AUC_ROC_train'</span><span class="p">:</span> <span class="n">r</span><span class="p">[</span><span class="s1">'train_roc_auc'</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span>
-                  <span class="s1">'Brecha'</span><span class="p">:</span> <span class="n">r</span><span class="p">[</span><span class="s1">'train_roc_auc'</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span> <span class="o">-</span> <span class="n">r</span><span class="p">[</span><span class="s1">'test_roc_auc'</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span>
+                  <span class="s1">'AUC_ROC_cv'</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">roc_te</span><span class="p">)),</span>
+                  <span class="s1">'sd_ROC'</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">roc_te</span><span class="p">)),</span>
+                  <span class="s1">'AUC_PR_cv'</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">pr_te</span><span class="p">)),</span>
+                  <span class="s1">'sd_PR'</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">pr_te</span><span class="p">)),</span>
+                  <span class="s1">'AUC_ROC_train'</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">roc_tr</span><span class="p">)),</span>
+                  <span class="s1">'Brecha'</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">roc_tr</span><span class="p">)</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">roc_te</span><span class="p">)),</span>
                   <span class="s1">'seg'</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)})</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">nombre</span><span class="si">:</span><span class="s1">32s</span><span class="si">}</span><span class="s1"> AUC-ROC </span><span class="si">{</span><span class="n">filas</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="s2">"AUC_ROC_cv"</span><span class="p">]</span><span class="si">:</span><span class="s1">.4f</span><span class="si">}</span><span class="s1"> '</span>
           <span class="sa">f</span><span class="s1">'+/- </span><span class="si">{</span><span class="n">filas</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="s2">"sd_ROC"</span><span class="p">]</span><span class="si">:</span><span class="s1">.4f</span><span class="si">}</span><span class="s1">   [</span><span class="si">{</span><span class="n">filas</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="s2">"seg"</span><span class="p">]</span><span class="si">}</span><span class="s1"> s]'</span><span class="p">)</span>
+
+<span class="k">del</span> <span class="n">X_cv</span><span class="p">,</span> <span class="n">y_cv</span><span class="p">;</span> <span class="n">gc</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
 
 <span class="n">VALIDACION_CRUZADA</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">filas</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="se">\n</span><span class="s1">=== VALIDACION CRUZADA, StratifiedKFold(5) SOBRE ENTRENAMIENTO ==='</span><span class="p">)</span>
