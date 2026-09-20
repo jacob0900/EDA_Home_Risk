@@ -16,9 +16,12 @@ demostrarlo. Esta versión corrige eso por construcción.
 ## Cómo se ejecuta
 
 ```bash
-# 1. Los siete .csv de Kaggle (home-credit-default-risk) en una carpeta.
-#    El cuaderno los busca solo; si están en otro sitio:
-export HOME_CREDIT_DIR=/ruta/a/los/csv
+# 1. Los ocho .csv de Kaggle (home-credit-default-risk) en cualquier carpeta.
+#    El cuaderno los busca solo en Escritorio, Documentos, Descargas, Datasets
+#    y sus equivalentes en ingles, dentro y fuera de OneDrive, hasta 4 niveles.
+#    No hace falta que esten todos en la misma carpeta.
+#    Si aun asi no los encuentra, indiqueselo desde el propio cuaderno:
+#        import os; os.environ['HOME_CREDIT_DIR'] = r'C:\ruta\a\los\csv'
 
 # 2. Reiniciar el kernel y ejecutar TODO de una vez. No por partes.
 #    En Jupyter: Kernel -> Restart Kernel and Run All Cells
@@ -67,6 +70,23 @@ desplazamiento estaba en otra parte y hay que declararlo como limitación.
 Nada de esta sección usa el `TARGET` —`application_test` no lo tiene—, así que
 comparar las dos particiones no es fuga de información sino diagnóstico de
 validez externa.
+
+## Dónde busca los datos
+
+La celda 0.3 indexa **cada archivo por separado**, así que los ocho no tienen que
+estar en la misma carpeta: al descomprimir el conjunto es habitual que parte
+quede en una subcarpeta y parte en otra.
+
+Comprueba siempre con `os.path.isfile`, nunca con `exists`. Eso importa porque
+algunas herramientas de descompresión crean una **carpeta** llamada
+`application_train.csv`: `exists` la da por buena y la lectura revienta después
+con `PermissionError`. Cuando un mismo archivo aparece en varios sitios gana el
+que esté en la carpeta con más archivos del conjunto, de modo que el conjunto
+queda coherente.
+
+El caché de parquet se escribe **junto al cuaderno**, no en la carpeta de datos.
+Si los datos están en OneDrive, dejar allí varios GB de parquet los subiría a la
+nube durante horas. Se puede cambiar con `HOME_CREDIT_CACHE`.
 
 ## Presupuesto de memoria
 
