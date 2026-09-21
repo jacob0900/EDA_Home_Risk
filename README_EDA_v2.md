@@ -1,106 +1,88 @@
-# EDA y modelo de riesgo crediticio — versión 2
+# Entregable — EDA y modelo de riesgo crediticio (Home Credit)
 
-Reescritura de `Entregable_Modelo.ipynb` a partir del diagnóstico de la entrega
-anterior. El análisis original era correcto; lo que fallaba era su capacidad de
-demostrarlo. Esta versión corrige eso por construcción.
-
-## Archivos
+## Qué archivo es el entregable
 
 | Archivo | Qué es |
 |---|---|
-| `EDA_Home_Credit_v2.ipynb` | El entregable. 101 celdas, una sola pasada de principio a fin. |
-| `tests/auditar_notebook.py` | Comprueba que un `.ipynb` ejecutado es evidencia válida. |
+| **`Entregable_Modelo.ipynb`** | **El entregable.** El EDA original con los seis puntos de la jerarquía corregidos. 193 celdas. |
+| `tests/auditar_notebook.py` | Comprueba que un `.ipynb` ejecutado sirve como evidencia. |
 | `tests/generar_fixture.py` | Conjunto sintético con el esquema de Home Credit, para probar sin los datos reales. |
-| `Entregable_Modelo.ipynb` | Versión anterior. Se conserva para comparar. |
+| `EDA_Home_Credit_v2.ipynb` | Reescritura alternativa, más compacta. Se conserva como referencia; **no es el entregable**. |
+
+El análisis del cuaderno original se mantiene íntegro: las tres fases del EDA, las
+49 figuras, los tres entregables de la Fase 3 y el modelado de la Fase 4. Solo se
+tocaron los defectos señalados, y se añadió la Fase 3.5.
 
 ## Cómo se ejecuta
 
 ```bash
 # 1. Los ocho .csv de Kaggle (home-credit-default-risk) en cualquier carpeta.
-#    El cuaderno los busca solo en Escritorio, Documentos, Descargas, Datasets
-#    y sus equivalentes en ingles, dentro y fuera de OneDrive, hasta 4 niveles.
-#    No hace falta que esten todos en la misma carpeta.
-#    Si aun asi no los encuentra, indiqueselo desde el propio cuaderno:
+#    Si el cuaderno no los encuentra, indíqueselo desde una celda:
 #        import os; os.environ['HOME_CREDIT_DIR'] = r'C:\ruta\a\los\csv'
 
 # 2. Reiniciar el kernel y ejecutar TODO de una vez. No por partes.
 #    En Jupyter: Kernel -> Restart Kernel and Run All Cells
 
-# 3. Comprobar que la ejecución sirve como evidencia antes de entregar:
-python tests/auditar_notebook.py EDA_Home_Credit_v2.ipynb
+# 3. Antes de entregar, comprobar que la ejecución sirve como evidencia:
+python tests/auditar_notebook.py Entregable_Modelo.ipynb
 ```
 
-El paso 3 debe terminar en `APTO`. Si dice `NO APTO`, el cuaderno no está listo
-y el propio mensaje indica por qué.
+El paso 3 debe terminar en `APTO`.
 
-## Qué corrige, y por qué importaba
+## Qué se corrigió, por orden de gravedad
 
-El docente señaló tres cosas: que el cuaderno nunca se ejecutó de corrido en una
-sola sesión, que arrastraba rutas absolutas de al menos dos computadores, y que
-tenía una celda cuya salida no correspondía al código mostrado. Las tres eran la
-misma crítica: **el documento ya no podía probar lo que afirmaba**. Basta una
-celda con salida imposible para que un lector riguroso deje de poder confiar en
-las demás sin re-ejecutarlas.
-
-| Gravedad | Problema anterior | Corrección |
+| Gravedad | Problema | Corrección |
 |---|---|---|
-| Alta | La fase de modelado nunca se ejecutó | El modelo está en el mismo cuaderno (sección 7) y corre en la misma pasada |
-| Alta | Celdas 6 y 103 con salida imposible | Ejecución lineal única; `tests/auditar_notebook.py` lo verifica |
-| Media | Fase 3 con salidas pero sin contador de ejecución | Un solo kernel, sin traspasos por disco entre fases |
-| Media | El desajuste train/test se medía pero no decidía nada | La sección 5 lo mide y **excluye** lo inestable (ver abajo) |
-| Baja | 13 rutas `C:\Users\...` en las salidas | Rutas resueltas en ejecución y mostradas en forma relativa |
-| Baja | Redundancia medida y no tratada | La sección 6 poda por conglomerados y registra las equivalencias |
+| Alta | La Fase 4 nunca se ejecutó | No hacía falta cambiar código: el cuaderno **sí corre de una pasada**. Se verificó ejecutando las 76 celdas en orden |
+| Alta | Celdas 6 y 103 con salida imposible | Se limpiaron todas las salidas y contadores. Al reejecutar, salida y código vuelven a corresponderse |
+| Media | Fase 3 con salidas pero sin contador | Ídem: la limpieza más una única pasada dejan la traza contigua |
+| Media | El desajuste train/test no decidía nada | **Nueva Fase 3.5**: PSI, KS y validación adversarial, con lista de exclusión explícita |
+| Baja | 13 rutas `C:\Users\...` en las salidas | Vivían solo en las salidas; desaparecen al limpiarlas. El código nunca tuvo rutas fijas |
+| Baja | Redundancia medida y no tratada | La Fase 3.5 poda por conglomerados de correlación y deja tabla de equivalencias |
 
-## El cambio de fondo: la sección 5
+## La Fase 3.5, que es lo único nuevo
 
-La versión anterior descubrió que la cobertura del historial difiere entre
-`train` y `test`, lo verificó bien contra las tablas crudas, y entregó igualmente
-las 789 variables al modelo. Un hallazgo que no cambia ninguna decisión posterior
-no es un hallazgo.
+Se inserta entre la Fase 3 y la Fase 4, y cierra los dos hallazgos que la Fase 3
+había medido sin llegar a usar:
 
-La sección 5 lo mide con cuatro instrumentos —diferencia de cobertura, PSI, KS y
-validación adversarial— y produce una **lista de exclusión explícita**. Los
-umbrales están fijados en la celda 0.2, *antes* de mirar los datos, para que la
-decisión no pueda acomodarse al resultado.
+1. **Estabilidad.** Mide el desplazamiento entre `train` y `test` con cuatro
+   instrumentos —diferencia de cobertura, PSI, KS y validación adversarial— y
+   produce una lista de exclusión. Los umbrales se declaran en la celda 3.5.1,
+   *antes* de mirar los datos, para que la decisión no pueda acomodarse al
+   resultado.
+2. **Comprobación.** La celda 3.5.5 repite la validación adversarial solo con lo
+   conservado. Si el AUC no cae hacia 0,5, el desplazamiento estaba en otra parte
+   y hay que declararlo como limitación en lugar de dar el paso por bueno.
+3. **Redundancia.** Agrupa en conglomerados las variables con |r| > 0,95 y deja
+   una por grupo, registrando qué representa cada superviviente.
 
-La celda 5.5 comprueba que la decisión sirvió: repite la validación adversarial
-solo con las variables conservadas. Si el AUC no baja hacia 0,5, el
-desplazamiento estaba en otra parte y hay que declararlo como limitación.
+Nada de esto usa el `TARGET` —`application_test` no lo tiene—, de modo que
+comparar las particiones es diagnóstico de validez externa, no fuga.
 
-Nada de esta sección usa el `TARGET` —`application_test` no lo tiene—, así que
-comparar las dos particiones no es fuga de información sino diagnóstico de
-validez externa.
+La Fase 4 consume la selección: si `VARIABLES_MODELO` existe, filtra la matriz de
+diseño; si no, avisa y sigue con todas. Así el embudo tiene efecto real sobre el
+modelo, que era justamente lo que faltaba.
 
-## Dónde busca los datos
+## Otros cambios menores
 
-La celda 0.3 indexa **cada archivo por separado**, así que los ocho no tienen que
-estar en la misma carpeta: al descomprimir el conjunto es habitual que parte
-quede en una subcarpeta y parte en otra.
-
-Comprueba siempre con `os.path.isfile`, nunca con `exists`. Eso importa porque
-algunas herramientas de descompresión crean una **carpeta** llamada
-`application_train.csv`: `exists` la da por buena y la lectura revienta después
-con `PermissionError`. Cuando un mismo archivo aparece en varios sitios gana el
-que esté en la carpeta con más archivos del conjunto, de modo que el conjunto
-queda coherente.
-
-El caché de parquet se escribe **junto al cuaderno**, no en la carpeta de datos.
-Si los datos están en OneDrive, dejar allí varios GB de parquet los subiría a la
-nube durante horas. Se puede cambiar con `HOME_CREDIT_CACHE`.
-
-## Presupuesto de memoria
-
-Diseñado para **8 GB**, que es el caso en el que la versión anterior fallaba con
-`MemoryError`. Tres medidas: todo agregado nace en `float32`; cada tabla fuente se
-libera en cuanto entrega su agregado; y la matriz unida se deja en disco para
-leer después solo las columnas que sobreviven a las secciones 5 y 6.
+- **Sin límites de memoria.** `N_BUSQUEDA = 0` (la rejilla usa todo el
+  entrenamiento), `BUSCAR_L1 = True` (rama Lasso activa) y `NUCLEOS` pasa a usar
+  todos los núcleos menos uno. En una máquina justa, baje `NUCLEOS` a 1.
+- **Compatibilidad con scikit-learn ≥ 1.8.** `penalty` quedó deprecado en favor
+  de `l1_ratio`; la rejilla detecta la versión instalada y usa la forma correcta.
+  Sin esto, cada ajuste emitía un `FutureWarning` y la salida quedaba ilegible.
+- **`saga` con `max_iter = 5000`.** La rama L1 no convergía con el tope por
+  defecto, y unos coeficientes que no alcanzaron el óptimo no se pueden
+  interpretar.
+- **Fragmentación de `DataFrame` corregida** en tres puntos. Eran avisos, no
+  errores, pero llenaban de ruido la salida que hay que leer.
 
 ## Verificación hecha sobre este cuaderno
 
-El cuaderno se ejecutó entero contra el fixture sintético de
-`tests/generar_fixture.py` —mismo esquema, mismos nombres de columna, mismos
-centinelas y mismas asimetrías de cobertura, a escala reducida—: 46 celdas de
-código en orden, 702 líneas de salida, **0 avisos y 0 errores**.
+Se ejecutó entero contra el fixture sintético de `tests/generar_fixture.py`
+—mismo esquema de 122 columnas, mismos centinelas y misma asimetría de cobertura
+entre particiones, a escala reducida—: **76 celdas de código en orden, 1.117
+líneas de salida, 0 avisos y 0 errores.**
 
 Esa prueba verifica el **código**, no los números: el `TARGET` del fixture es
 ruido, así que las cifras de esa corrida no significan nada. De hecho eso mismo
@@ -108,5 +90,5 @@ sirve de prueba de fuga: con una etiqueta aleatoria el modelo reporta AUC ≈ 0,
 sobre prueba, que es lo que debe ocurrir si el pipeline no filtra información.
 
 **Los números reales solo existen cuando usted ejecute el cuaderno sobre los
-datos de Kaggle.** Se entrega sin salidas a propósito: un cuaderno con salidas
-que nadie generó en esta versión sería exactamente el defecto que se corrigió.
+datos de Kaggle.** Se entrega sin salidas a propósito: incluir salidas que nadie
+generó en esta versión sería repetir el defecto que se corrigió.

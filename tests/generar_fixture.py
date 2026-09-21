@@ -51,6 +51,9 @@ def construir_application(ids, con_target):
         ['House / apartment', 'With parents', 'Municipal apartment',
          'Rented apartment', 'Office apartment', 'Co-op apartment'],
         n, [0.887, 0.048, 0.036, 0.016, 0.009, 0.004])
+    d['NAME_TYPE_SUITE'] = _elige(
+        ['Unaccompanied', 'Family', 'Spouse, partner', 'Children', None],
+        n, [0.81, 0.13, 0.037, 0.018, 0.005])
     d['REGION_POPULATION_RELATIVE'] = np.round(RNG.uniform(0.00029, 0.0725, n), 6)
     d['DAYS_BIRTH'] = -RNG.integers(7_489, 25_229, n)
 
@@ -62,6 +65,13 @@ def construir_application(ids, con_target):
 
     d['DAYS_REGISTRATION'] = -RNG.integers(0, 24_672, n).astype('float64')
     d['DAYS_ID_PUBLISH'] = -RNG.integers(0, 7_197, n)
+    # OWN_CAR_AGE solo existe si el cliente tiene automovil: faltante estructural
+    _edad_auto = RNG.integers(0, 65, n).astype('float64')
+    _edad_auto[d['FLAG_OWN_CAR'] == 'N'] = np.nan
+    d['OWN_CAR_AGE'] = _edad_auto
+    d['WEEKDAY_APPR_PROCESS_START'] = _elige(
+        ['TUESDAY', 'WEDNESDAY', 'MONDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'], n)
+    d['HOUR_APPR_PROCESS_START'] = RNG.integers(0, 24, n)
     d['DAYS_LAST_PHONE_CHANGE'] = -RNG.integers(0, 4_292, n).astype('float64')
     # ORGANIZATION_TYPE 'XNA' se solapa con los pensionados: faltante estructural
     org = _elige(['Business Entity Type 3', 'Self-employed', 'Other',
@@ -77,7 +87,9 @@ def construir_application(ids, con_target):
         d[c] = _elige([1, 2, 3], n, [0.15, 0.74, 0.11])
     for c in ('REG_CITY_NOT_LIVE_CITY', 'REG_CITY_NOT_WORK_CITY',
               'LIVE_CITY_NOT_WORK_CITY', 'FLAG_EMP_PHONE', 'FLAG_WORK_PHONE',
-              'FLAG_PHONE', 'FLAG_EMAIL', 'FLAG_MOBIL'):
+              'FLAG_PHONE', 'FLAG_EMAIL', 'FLAG_MOBIL', 'FLAG_CONT_MOBILE',
+              'REG_REGION_NOT_LIVE_REGION', 'REG_REGION_NOT_WORK_REGION',
+              'LIVE_REGION_NOT_WORK_REGION'):
         d[c] = RNG.binomial(1, 0.2, n)
 
     # Puntajes externos: los predictores mas fuertes, con faltantes muy dispares
@@ -91,13 +103,17 @@ def construir_application(ids, con_target):
     # ~69 % faltante en bloque. Es la fuente principal de colinealidad.
     falta_vivienda = RNG.random(n) < 0.6987
     for base in ('APARTMENTS', 'BASEMENTAREA', 'YEARS_BEGINEXPLUATATION',
-                 'COMMONAREA', 'ELEVATORS', 'ENTRANCES', 'FLOORSMAX',
-                 'LANDAREA', 'LIVINGAREA', 'NONLIVINGAREA'):
+                 'YEARS_BUILD', 'COMMONAREA', 'ELEVATORS', 'ENTRANCES',
+                 'FLOORSMAX', 'FLOORSMIN', 'LANDAREA', 'LIVINGAPARTMENTS',
+                 'LIVINGAREA', 'NONLIVINGAPARTMENTS', 'NONLIVINGAREA'):
         nucleo = RNG.beta(2, 5, n)
         for suf, ruido in (('AVG', 0.0), ('MODE', 0.01), ('MEDI', 0.005)):
             v = np.clip(nucleo + RNG.normal(0, ruido, n), 0, 1)
             v[falta_vivienda] = np.nan
             d[f'{base}_{suf}'] = v
+    _area = RNG.beta(2, 5, n)
+    _area[falta_vivienda] = np.nan
+    d['TOTALAREA_MODE'] = _area
     for c in ('FONDKAPREMONT_MODE', 'HOUSETYPE_MODE', 'WALLSMATERIAL_MODE',
               'EMERGENCYSTATE_MODE'):
         v = _elige(['block of flats', 'reg oper account', 'No', 'Panel'], n).astype(object)
@@ -235,6 +251,20 @@ def construir_previous(ids_todos):
         'DAYS_LAST_DUE': centinela(0.126),
         'DAYS_TERMINATION': centinela(0.135),
         'RATE_INTEREST_PRIMARY': np.where(RNG.random(n) < 0.004, RNG.uniform(0, 1, n), np.nan),
+        'RATE_INTEREST_PRIVILEGED': np.where(RNG.random(n) < 0.004, RNG.uniform(0, 1, n), np.nan),
+        'AMT_DOWN_PAYMENT': np.where(RNG.random(n) < 0.47, RNG.lognormal(9, 1.2, n), np.nan),
+        'RATE_DOWN_PAYMENT': np.where(RNG.random(n) < 0.47, RNG.uniform(0, 1, n), np.nan),
+        'FLAG_LAST_APPL_PER_CONTRACT': _elige(['Y', 'N'], n, [0.99, 0.01]),
+        'NFLAG_LAST_APPL_IN_DAY': RNG.binomial(1, 0.99, n),
+        'NFLAG_INSURED_ON_APPROVAL': np.where(RNG.random(n) < 0.78,
+                                              RNG.binomial(1, 0.33, n), np.nan),
+        'WEEKDAY_APPR_PROCESS_START': _elige(
+            ['TUESDAY', 'WEDNESDAY', 'MONDAY', 'THURSDAY', 'FRIDAY',
+             'SATURDAY', 'SUNDAY'], n),
+        'HOUR_APPR_PROCESS_START': RNG.integers(0, 24, n),
+        'PRODUCT_COMBINATION': _elige(
+            ['Cash', 'POS household with interest', 'POS mobile with interest',
+             'Cash X-Sell: middle', 'Card Street'], n),
     })
 
 
